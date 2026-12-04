@@ -733,7 +733,7 @@
         // -------------------------------------------------------------------
         async function callGeminiJSON(prompt, schema) {
             const activeKey = (apiKey && apiKey.startsWith("AIza")) ? apiKey : "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${activeKey}`;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`;
             const payload = {
                 contents: [{ parts: [{ text: prompt }] }],
                 generationConfig: {
@@ -753,6 +753,10 @@
                     if (!response.ok) {
                         const errData = await response.json().catch(() => ({}));
                         const errMsg = errData?.error?.message || `خطأ من الخادم (${response.status})`;
+                        // إذا كان الخطأ بسبب عدم وجود مفتاح عند التشغيل خارج المعاينة، لا داعي لإعادة المحاولة 3 مرات
+                        if (response.status === 400 || response.status === 403) {
+                            throw new Error("مفتاح API مطلوب للتشغيل الخارجي (اضغط على أيقونة المفتاح بالأعلى لإضافته)");
+                        }
                         throw new Error(errMsg);
                     }
                     const data = await response.json();
@@ -760,7 +764,7 @@
                     if (!text) throw new Error('لم يتم استلام نص من الذكاء الاصطناعي');
                     return JSON.parse(text);
                 } catch (err) {
-                    if (attempt === delays.length) throw err;
+                    if (attempt === delays.length || err.message.includes("مفتاح API")) throw err;
                     await new Promise(res => setTimeout(res, delays[attempt]));
                 }
             }
@@ -768,111 +772,33 @@
 
         // حالة التحميل للأزرار
 // ... existing code ... -->
-                showToast('تم تحسين الفيديو بالكامل ورفع مؤشر السيو بنجاح! 🚀', 'success');
-            } catch (error) {
-                showToast(`خطأ AI: ${error.message}`, 'error');
-            } finally {
-                setButtonLoading(btnId, false, origHTML);
-            }
-        }
-
-        function renderSuggestedTitles(titles) {
-            const box = document.getElementById('ai-titles-suggestions');
-            const list = document.getElementById('ai-titles-list');
-            box.classList.remove('hidden');
-            list.innerHTML = '';
-
-            titles.forEach((t, idx) => {
-                const scoreBadge = 96 - (idx * 3);
-                const item = document.createElement('div');
-                item.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#0d1017] hover:bg-blue-500/5 border border-slate-200 dark:border-slate-800 cursor-pointer transition group';
-                item.onclick = () => {
-                    document.getElementById('video-title').value = t;
-                    updateLiveSEO();
-                    showToast('تم اعتماد العنوان المختار!', 'success');
-                };
-                item.innerHTML = `
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 text-[11px] font-black flex-shrink-0">${scoreBadge} CTR</span>
-                        <span class="text-xs sm:text-sm font-bold truncate group-hover:text-blue-500 transition">${t}</span>
-                    </div>
-                    <span class="text-[11px] font-bold text-blue-500 opacity-0 group-hover:opacity-100 transition flex-shrink-0">استخدام <i class="fa-solid fa-arrow-left mr-1"></i></span>
-                `;
-                list.appendChild(item);
-            });
-        }
-
-        // 6.2 توليد العناوين فقط
-        async function generateTitlesOnly() {
-            const topic = document.getElementById('video-title').value.trim() || document.getElementById('ai-topic-input').value.trim();
-            if (!topic) {
-                showToast('اكتب عنواناً مبدئياً أو فكرة الفيديو أولاً!', 'error');
-                return;
-            }
-            const btnId = 'btn-ai-titles';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            try {
-                const res = await callGeminiJSON(
-                    `اقترح 5 عناوين يوتيوب فيروسية وجذابة جداً باللغة العربية لموضوع: "${topic}". اجعلها بين 40 و 65 حرفاً.`,
-                    { type: "OBJECT", properties: { titles: { type: "ARRAY", items: { type: "STRING" } } }, required: ["titles"] }
-                );
                 if (res.titles) {
                     renderSuggestedTitles(res.titles);
                     showToast('تم توليد 5 عناوين عالية النقر!', 'success');
                 }
             } catch (e) {
-                showToast('تعذر توليد العناوين حالياً', 'error');
+                showToast(`تعذر توليد العناوين: ${e.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
         }
 
         // 6.3 توليد الوصف فقط
-        async function generateDescriptionOnly() {
-            const title = document.getElementById('video-title').value.trim() || document.getElementById('ai-topic-input').value.trim();
-            if (!title) {
-                showToast('اكتب عنوان الفيديو أولاً ليتمكن الذكاء الاصطناعي من كتابة الوصف!', 'error');
-                return;
-            }
-            const btnId = 'btn-ai-desc';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            try {
-                const res = await callGeminiJSON(
-                    `اكتب وصف فيديو يوتيوب احترافي متوافق مع السيو باللغة العربية للفيديو بعنوان: "${title}". أضف مقدمة قوية، فصول زمنية، وهاشتاجات.`,
-                    { type: "OBJECT", properties: { description: { type: "STRING" } }, required: ["description"] }
-                );
+// ... existing code ... -->
                 if (res.description) {
                     document.getElementById('video-desc').value = res.description;
                     updateLiveSEO();
                     showToast('تمت كتابة الوصف الاحترافي بنجاح!', 'success');
                 }
             } catch (e) {
-                showToast('تعذر كتابة الوصف حالياً', 'error');
+                showToast(`تعذر كتابة الوصف: ${e.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
         }
 
         // 6.4 توليد الكلمات المفتاحية فقط
-        async function generateTagsOnly() {
-            const title = document.getElementById('video-title').value.trim() || document.getElementById('ai-topic-input').value.trim();
-            if (!title) {
-                showToast('اكتب عنوان الفيديو أولاً لتوليد الكلمات المفتاحية!', 'error');
-                return;
-            }
-            const btnId = 'btn-ai-tags';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            try {
-                const res = await callGeminiJSON(
-                    `ولد 12 كلمة مفتاحية (YouTube Tags) عالية البحث ومنخفضة المنافسة باللغة العربية لفيديو بعنوان: "${title}".`,
-                    { type: "OBJECT", properties: { tags: { type: "ARRAY", items: { type: "STRING" } } }, required: ["tags"] }
-                );
+// ... existing code ... -->
                 if (res.tags) {
                     res.tags.forEach(t => {
                         if (!currentTags.includes(t)) currentTags.push(t);
@@ -881,7 +807,7 @@
                     showToast('تمت إضافة الكلمات المفتاحية المتصدرة!', 'success');
                 }
             } catch (e) {
-                showToast('تعذر توليد الكلمات المفتاحية حالياً', 'error');
+                showToast(`تعذر توليد الكلمات المفتاحية: ${e.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
@@ -889,284 +815,33 @@
 
         // -------------------------------------------------------------------
         // 7. باحث الكلمات المفتاحية (Keyword Explorer)
-        // -------------------------------------------------------------------
-        async function searchKeywords() {
-            const query = document.getElementById('keyword-search-input').value.trim();
-            if (!query) {
-                showToast('اكتب كلمة مفتاحية للبحث عنها!', 'error');
-                return;
-            }
-
-            const btnId = 'btn-search-kw';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            const prompt = `حلل الكلمة المفتاحية "${query}" لمنصة يوتيوب في الوطن العربي.
-            أعطني تقييم حجم البحث من 100، ومستوى المنافسة (منخفضة / متوسطة / مرتفعة)، والتقييم العام من 100، بالإضافة إلى 8 كلمات مفتاحية ذات صلة مع إحصائيات كل كلمة.`;
-
-            const schema = {
-                type: "OBJECT",
-                properties: {
-                    volumeScore: { type: "NUMBER" },
-                    competitionLevel: { type: "STRING" },
-                    overallScore: { type: "NUMBER" },
-                    relatedKeywords: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                keyword: { type: "STRING" },
-                                volume: { type: "NUMBER" },
-                                competition: { type: "STRING" },
-                                score: { type: "NUMBER" }
-                            },
-                            required: ["keyword", "volume", "competition", "score"]
-                        }
-                    }
-                },
-                required: ["volumeScore", "competitionLevel", "overallScore", "relatedKeywords"]
-            };
-
-            try {
-                const res = await callGeminiJSON(prompt, schema);
-                document.getElementById('keyword-results-area').classList.remove('hidden');
-                
-                document.getElementById('kw-volume-val').textContent = `${res.volumeScore} / 100`;
-                document.getElementById('kw-volume-label').textContent = res.volumeScore >= 60 ? 'بحث مرتفع وممتاز' : 'بحث متوسط';
-                document.getElementById('kw-comp-val').textContent = res.competitionLevel;
-                document.getElementById('kw-overall-val').textContent = `${res.overallScore} / 100`;
-
-                const tbody = document.getElementById('kw-table-body');
-                tbody.innerHTML = '';
-                lastSearchedKeywords = [];
-
-                res.relatedKeywords.forEach(item => {
-                    lastSearchedKeywords.push(item.keyword);
-                    const compColor = item.competition.includes('منخفض') ? 'text-emerald-500 bg-emerald-500/10' : 
-                                      item.competition.includes('متوسط') ? 'text-amber-500 bg-amber-500/10' : 'text-rose-500 bg-rose-500/10';
-                    const scoreColor = item.score >= 70 ? 'bg-emerald-500' : item.score >= 50 ? 'bg-amber-500' : 'bg-rose-500';
-
-                    const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
-                    tr.innerHTML = `
-                        <td class="py-3.5 px-5 font-bold">${item.keyword}</td>
-                        <td class="py-3.5 px-4 font-bold text-blue-500">${item.volume} / 100</td>
-                        <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded-lg text-xs font-bold ${compColor}">${item.competition}</span></td>
-                        <td class="py-3.5 px-4">
-                            <span class="inline-block w-9 text-center py-0.5 rounded text-white text-xs font-black ${scoreColor}">${item.score}</span>
-                        </td>
-                        <td class="py-3.5 px-5 text-left">
-                            <button onclick="addSingleKeywordToStudio('${item.keyword.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-600 text-blue-600 hover:text-white text-xs font-bold transition">
-                                + إضافة للاستوديو
-                            </button>
-                        </td>
-                    `;
-                    tbody.appendChild(tr);
-                });
+// ... existing code ... -->
                 showToast('تم تحليل الكلمة المفتاحية بنجاح!', 'success');
             } catch (e) {
-                showToast('حدث خطأ في تحليل الكلمة المفتاحية', 'error');
+                showToast(`خطأ في تحليل الكلمة: ${e.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
         }
 
         function addSingleKeywordToStudio(kw) {
-            if (!currentTags.includes(kw)) {
-                currentTags.push(kw);
-                renderTags();
-                showToast(`تمت إضافة "${kw}" إلى كلمات الفيديو المفتاحية`, 'success');
-            } else {
-                showToast('هذه الكلمة مضافة بالفعل!', 'info');
-            }
-        }
-
-        function addAllSearchedKeywordsToStudio() {
-            lastSearchedKeywords.forEach(kw => {
-                if (!currentTags.includes(kw)) currentTags.push(kw);
-            });
-            renderTags();
-            switchTab('studio');
-            showToast('تم نقل جميع الكلمات المفتاحية إلى استوديو الفيديو!', 'success');
-        }
-
-        // -------------------------------------------------------------------
-        // 8. مولد الأفكار اليومية (Daily AI Ideas)
-        // -------------------------------------------------------------------
-        function generateDefaultIdeasCards() {
-            const defaultIdeas = [
-                {
-                    title: '7 أدوات ذكاء اصطناعي مجانية ستوفر عليك 10 ساعات أسبوعياً',
-                    prediction: 'مرتفعة جداً',
-                    reason: 'الفيديوهات التي تحتوي على أرقام وأدوات مجانية تحقق أعلى نسبة نقر ومشاركة.',
-                    hook: 'ابدأ الفيديو باستعراض النتيجة النهائية لأقوى أداة في أول 5 ثوانٍ.'
-                },
-                {
-                    title: 'أخطاء قاتلة تمنع قناتك على يوتيوب من النمو (تجنبها فوراً)',
-                    prediction: 'مرتفعة',
-                    reason: 'الفضول والخوف من ارتكاب الأخطاء يدفع المشاهدين لإكمال الفيديو للنهاية.',
-                    hook: 'اذكر الخطأ الأكثر شيوعاً في بداية الفيديو مباشرة.'
-                },
-                {
-                    title: 'كيف تضاعف إنتاجيتك وتنجز مهامك في نصف الوقت فقط؟',
-                    prediction: 'مرتفعة',
-                    reason: 'موضوع دائم البحث (Evergreen) يجلب مشاهدات مستمرة لشهور طويلة.',
-                    hook: 'اعرض مقارنة سريعة بين الطريقة التقليدية والطريقة الذكية.'
-                }
-            ];
-            renderIdeasCards(defaultIdeas);
-        }
-
-        async function generateDailyIdeas() {
-            const niche = document.getElementById('channel-niche').value;
-            const btnId = 'btn-gen-ideas';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            const prompt = `اقترح 6 أفكار فيديوهات يوتيوب فيروسية ومبتكرة باللغة العربية لقناة في مجال: "${niche}".
-            لكل فكرة حدد: العنوان الجذاب، توقع المشاهدات (مرتفعة جداً / مرتفعة)، سبب نجاح الفكرة، ونصيحة لأول 5 ثوانٍ (Hook).`;
-
-            const schema = {
-                type: "OBJECT",
-                properties: {
-                    ideas: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                title: { type: "STRING" },
-                                prediction: { type: "STRING" },
-                                reason: { type: "STRING" },
-                                hook: { type: "STRING" }
-                            },
-                            required: ["title", "prediction", "reason", "hook"]
-                        }
-                    }
-                },
-                required: ["ideas"]
-            };
-
-            try {
-                const res = await callGeminiJSON(prompt, schema);
+// ... existing code ... -->
                 if (res.ideas) {
                     renderIdeasCards(res.ideas);
                     showToast('تم توليد 6 أفكار فيروسية جديدة لمجال قناتك!', 'success');
                 }
             } catch (e) {
-                showToast('حدث خطأ أثناء توليد الأفكار', 'error');
+                showToast(`خطأ أثناء توليد الأفكار: ${e.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
         }
 
         function renderIdeasCards(ideas) {
-            const grid = document.getElementById('ideas-grid');
-            grid.innerHTML = '';
-
-            ideas.forEach(idea => {
-                const card = document.createElement('div');
-                card.className = 'bg-white dark:bg-[#151923] rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-blue-500/50 transition-all flex flex-col justify-between gap-4';
-                card.innerHTML = `
-                    <div>
-                        <div class="flex items-center justify-between gap-2 mb-3">
-                            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-500 text-[11px] font-black flex items-center gap-1">
-                                <i class="fa-solid fa-arrow-trend-up"></i>
-                                مشاهدات: ${idea.prediction}
-                            </span>
-                            <i class="fa-solid fa-lightbulb text-amber-400"></i>
-                        </div>
-                        <h3 class="font-extrabold text-base leading-snug mb-2.5">${idea.title}</h3>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-3">${idea.reason}</p>
-                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0d1017] border border-slate-100 dark:border-slate-800">
-                            <span class="block text-[10px] font-bold text-purple-500 mb-0.5">نصيحة الـ Hook (أول 5 ثوانٍ):</span>
-                            <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">${idea.hook}</p>
-                        </div>
-                    </div>
-                    <button onclick="useIdeaInStudio('${idea.title.replace(/'/g, "\\'")}')" class="w-full py-2.5 rounded-xl bg-blue-600/10 hover:bg-blue-600 text-blue-600 hover:text-white font-bold text-xs transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i>
-                        تجهيز سيو كامل لهذه الفكرة
-                    </button>
-                `;
-                grid.appendChild(card);
-            });
-        }
-
-        function useIdeaInStudio(title) {
-            document.getElementById('ai-topic-input').value = title;
-            document.getElementById('video-title').value = title;
-            switchTab('studio');
-            generateFullOptimization();
-        }
-
-        // -------------------------------------------------------------------
-        // 9. فحص وتدقيق القناة (Channel Audit)
-        // -------------------------------------------------------------------
-        async function runChannelAudit() {
-            const channelName = document.getElementById('audit-channel-name').value.trim() || 'قناتي على يوتيوب';
-            const subs = document.getElementById('audit-subs-count').value.trim() || 'مبتدئة';
-            const niche = document.getElementById('channel-niche').value;
-
-            const btnId = 'btn-run-audit';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            const prompt = `بصفتك خبير نمو قنوات يوتيوب، قم بعمل تدقيق وخطة نمو لقناة اسمها "${channelName}" في مجال "${niche}" وعدد مشتركيها "${subs}".
-            أعطني 4 محاور عملية ومفصلة باللغة العربية:
-            1. استراتيجية المحتوى ونوع الفيديوهات المطلوبة.
-            2. تحسين الصورة المصغرة ونسبة النقر (CTR).
-            3. استراتيجية الفيديوهات القصيرة (Shorts) لجلب المشتركين.
-            4. خطة النشر المثالية وأفضل الأوقات.`;
-
-            const schema = {
-                type: "OBJECT",
-                properties: {
-                    sections: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                heading: { type: "STRING" },
-                                advice: { type: "STRING" },
-                                actionStep: { type: "STRING" }
-                            },
-                            required: ["heading", "advice", "actionStep"]
-                        }
-                    }
-                },
-                required: ["sections"]
-            };
-
-            try {
-                const res = await callGeminiJSON(prompt, schema);
-                const resultsContainer = document.getElementById('audit-results');
-                resultsContainer.classList.remove('hidden');
-                resultsContainer.classList.add('grid');
-                resultsContainer.innerHTML = '';
-
-                const icons = ['fa-bullseye', 'fa-image', 'fa-mobile-screen-button', 'fa-calendar-check'];
-                const colors = ['text-blue-500 bg-blue-500/10', 'text-emerald-500 bg-emerald-500/10', 'text-rose-500 bg-rose-500/10', 'text-amber-500 bg-amber-500/10'];
-
-                res.sections.forEach((sec, idx) => {
-                    const card = document.createElement('div');
-                    card.className = 'bg-white dark:bg-[#151923] rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3';
-                    card.innerHTML = `
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl ${colors[idx % 4]} flex items-center justify-center text-lg">
-                                <i class="fa-solid ${icons[idx % 4]}"></i>
-                            </div>
-                            <h3 class="font-extrabold text-base">${sec.heading}</h3>
-                        </div>
-                        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${sec.advice}</p>
-                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0d1017] border border-slate-100 dark:border-slate-800 text-xs">
-                            <span class="font-black text-purple-500">الخطوة التنفيذية فوراً: </span>
-                            <span class="font-semibold">${sec.actionStep}</span>
-                        </div>
-                    `;
-                    resultsContainer.appendChild(card);
-                });
+// ... existing code ... -->
                 showToast('اكتمل فحص القناة وإعداد خطة النمو بنجاح!', 'success');
             } catch (e) {
-                showToast('تعذر إتمام فحص القناة حالياً', 'error');
+                showToast(`تعذر إتمام فحص القناة: ${e.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
