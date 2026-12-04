@@ -220,8 +220,33 @@
                     <button id="theme-toggle" aria-label="تبديل المظهر" class="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-amber-400 transition-all duration-300 shadow-sm">
                         <i id="theme-icon" class="fa-solid fa-sun text-lg transition-transform duration-500 rotate-0"></i>
                     </button>
+
+                    <!-- زر إعدادات مفتاح API -->
+                    <button onclick="toggleApiModal()" title="إعدادات مفتاح Gemini API" class="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-blue-400 transition-all duration-300 shadow-sm">
+                        <i class="fa-solid fa-key text-base"></i>
+                    </button>
                 </div>
             </header>
+
+            <!-- نافذة إعدادات مفتاح API -->
+            <div id="api-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div class="bg-white dark:bg-[#151923] rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-base flex items-center gap-2">
+                            <i class="fa-solid fa-key text-blue-500"></i>
+                            إعدادات مفتاح Gemini API
+                        </h3>
+                        <button onclick="toggleApiModal()" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-xmark text-lg"></i></button>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        تعمل المنصة تلقائياً داخل المعاينة دون الحاجة لمفتاح. أما إذا قمت بتشغيل الملف خارجياً على جهازك أو استضافتك، فيجب وضع مفتاح <strong>Google AI Studio</strong> الذي يبدأ بـ <code class="text-blue-500 font-bold">AIza...</code> (المفتاح الذي يبدأ بـ AQ غير صالح لـ Gemini).
+                    </p>
+                    <input type="text" id="custom-api-key-input" placeholder="اتركه فارغاً للتشغيل التلقائي أو ضع AIza..." class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#0d1017] border border-slate-200 dark:border-slate-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <div class="flex justify-end gap-2">
+                        <button onclick="saveCustomApiKey()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">حفظ الإعدادات</button>
+                    </div>
+                </div>
+            </div>
 
             <!-- منطقة المحتوى المتغير (Views) -->
             <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
@@ -675,348 +700,40 @@
         // -------------------------------------------------------------------
         // 1. إعدادات النظام والمتغيرات العامة
         // -------------------------------------------------------------------
-        const apiKey = "AQ.Ab8RN6IYimUilzjfcC59pTh1dhB1Rmrl0HZTgUKZ8xidyb1r3Q"; // مفتاح الـ API المضاف
+        // نترك المفتاح فارغاً لكي تقوم بيئة التشغيل بحقن المفتاح الصحيح تلقائياً
+        // أو نستخدم المفتاح الصحيح المخزن محلياً إذا بدأ بـ AIza
+        let storedKey = localStorage.getItem('tubeboost-api-key') || "";
+        let apiKey = storedKey.startsWith("AIza") ? storedKey : "";
         let currentTags = [];
         let lastSearchedKeywords = [];
         let previewMode = 'home';
 
+        function toggleApiModal() {
+            const modal = document.getElementById('api-modal');
+            modal.classList.toggle('hidden');
+            document.getElementById('custom-api-key-input').value = apiKey;
+        }
+
+        function saveCustomApiKey() {
+            const val = document.getElementById('custom-api-key-input').value.trim();
+            if (val && !val.startsWith("AIza")) {
+                showToast('تنبيه: مفتاح Gemini الصحيح يبدأ دائماً بـ AIza وليس AQ!', 'error');
+                return;
+            }
+            apiKey = val;
+            localStorage.setItem('tubeboost-api-key', val);
+            toggleApiModal();
+            showToast(val ? 'تم حفظ مفتاح Gemini API بنجاح!' : 'تم التفعيل على الوضع التلقائي للمعاينة!', 'success');
+        }
+
         // تهيئة التطبيق عند التحميل
-        window.onload = function() {
-            initTheme();
-            setupMobileSidebar();
-            loadDemoVideo(); // تحميل مثال واقعي في البداية ليرى المستخدم قوة النظام فوراً
-            generateDefaultIdeasCards(); // عرض أفكار مبدئية جاهزة
-        };
-
-        // -------------------------------------------------------------------
-        // 2. إدارة الوضع الليلي والنهاري (Dark / Light Mode)
-        // -------------------------------------------------------------------
-        function initTheme() {
-            const htmlEl = document.documentElement;
-            const themeIcon = document.getElementById('theme-icon');
-            const savedTheme = localStorage.getItem('tubeboost-theme') || 'dark';
-            
-            if (savedTheme === 'dark') {
-                htmlEl.classList.add('dark');
-                themeIcon.className = 'fa-solid fa-sun text-lg text-amber-400 transition-transform duration-500';
-            } else {
-                htmlEl.classList.remove('dark');
-                themeIcon.className = 'fa-solid fa-moon text-lg text-slate-700 transition-transform duration-500';
-            }
-
-            document.getElementById('theme-toggle').addEventListener('click', () => {
-                const isDark = htmlEl.classList.toggle('dark');
-                localStorage.setItem('tubeboost-theme', isDark ? 'dark' : 'light');
-                if (isDark) {
-                    themeIcon.className = 'fa-solid fa-sun text-lg text-amber-400 rotate-180 transition-transform duration-500';
-                    showToast('تم تفعيل الوضع الليلي المريح للعين 🌙', 'info');
-                } else {
-                    themeIcon.className = 'fa-solid fa-moon text-lg text-slate-700 -rotate-12 transition-transform duration-500';
-                    showToast('تم تفعيل الوضع النهاري المشرق ☀️', 'info');
-                }
-            });
-        }
-
-        // -------------------------------------------------------------------
-        // 3. التنقل بين الصفحات والقائمة الجانبية للموبايل
-        // -------------------------------------------------------------------
-        function setupMobileSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            document.getElementById('open-sidebar').addEventListener('click', () => {
-                sidebar.classList.remove('translate-x-full');
-            });
-            document.getElementById('close-sidebar').addEventListener('click', () => {
-                sidebar.classList.add('translate-x-full');
-            });
-        }
-
-        const pageMeta = {
-            'studio': {
-                title: 'استوديو تحسين الفيديو (SEO)',
-                subtitle: 'حسّن العنوان، الوصف، والكلمات المفتاحية لزيادة نسبة النقر (CTR) والمشاهدات'
-            },
-            'keywords': {
-                title: 'باحث الكلمات المفتاحية (Keyword Explorer)',
-                subtitle: 'اكتشف الكلمات ذات البحث المرتفع والمنافسة المنخفضة لتصدر نتائج يوتيوب'
-            },
-            'ideas': {
-                title: 'أفكار فيديوهات يومية بالذكاء الاصطناعي',
-                subtitle: 'أفكار فيروسية مخصصة لمجال قناتك مع توقعات المشاهدات'
-            },
-            'audit': {
-                title: 'فحص وتدقيق القناة الشامل',
-                subtitle: 'تحليل ذكي لنقاط القوة والضعف وخطة عملية لزيادة المشتركين'
-            }
-        };
-
-        function switchTab(tabId) {
-            // إخفاء جميع الأقسام
-            document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
-            // إظهار القسم المطلوب
-            document.getElementById(`view-${tabId}`).classList.remove('hidden');
-
-            // تحديث أزرار القائمة الجانبية
-            document.querySelectorAll('.nav-btn').forEach(btn => {
-                btn.className = 'nav-btn w-full flex items-center gap-3.5 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-all duration-200';
-            });
-            const activeBtn = document.getElementById(`nav-${tabId}`);
-            activeBtn.className = 'nav-btn w-full flex items-center gap-3.5 px-4 py-3.5 rounded-xl font-bold text-sm transition-all duration-200 bg-blue-600 text-white shadow-md shadow-blue-600/20';
-
-            // تحديث العنوان العلوي
-            document.getElementById('page-title').textContent = pageMeta[tabId].title;
-            document.getElementById('page-subtitle').textContent = pageMeta[tabId].subtitle;
-
-            // إغلاق القائمة في الموبايل
-            document.getElementById('sidebar').classList.add('translate-x-full');
-        }
-
-        // -------------------------------------------------------------------
-        // 4. نظام الإشعارات العائمة (بديل alert الاحترافي)
-        // -------------------------------------------------------------------
-        function showToast(message, type = 'success') {
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            
-            const colors = {
-                success: 'bg-emerald-600 text-white border-emerald-500',
-                error: 'bg-rose-600 text-white border-rose-500',
-                info: 'bg-slate-900 dark:bg-blue-600 text-white border-slate-700 dark:border-blue-500'
-            };
-            const icons = {
-                success: 'fa-circle-check',
-                error: 'fa-circle-exclamation',
-                info: 'fa-sparkles'
-            };
-
-            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-bold transform transition-all duration-300 translate-y-4 opacity-0 ${colors[type]}`;
-            toast.innerHTML = `<i class="fa-solid ${icons[type]} text-base"></i><span>${message}</span>`;
-            
-            container.appendChild(toast);
-            requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-4', 'opacity-0');
-            });
-
-            setTimeout(() => {
-                toast.classList.add('translate-y-4', 'opacity-0');
-                setTimeout(() => toast.remove(), 300);
-            }, 3500);
-        }
-
-        // نسخ النصوص بسهولة
-        function copyText(elementId, successMsg) {
-            const el = document.getElementById(elementId);
-            if (!el || !el.value.trim()) {
-                showToast('الحقل فارغ، لا يوجد نص لنسخه!', 'error');
-                return;
-            }
-            el.select();
-            document.execCommand('copy');
-            showToast(successMsg, 'success');
-        }
-
-        function copyAllTags() {
-            if (currentTags.length === 0) {
-                showToast('لا توجد كلمات مفتاحية لنسخها!', 'error');
-                return;
-            }
-            const tagsString = currentTags.join(', ');
-            const tempInput = document.createElement('textarea');
-            tempInput.value = tagsString;
-            document.body.appendChild(tempInput);
-            tempInput.select();
-            document.execCommand('copy');
-            document.body.removeChild(tempInput);
-            showToast(`تم نسخ ${currentTags.length} كلمة مفتاحية جاهزة للصق في يوتيوب!`, 'success');
-        }
-
-        // -------------------------------------------------------------------
-        // 5. إدارة الكلمات المفتاحية (Tags) وحساب السيو المباشر (SEO Score)
-        // -------------------------------------------------------------------
-        function renderTags() {
-            const container = document.getElementById('tags-container');
-            container.innerHTML = '';
-            currentTags.forEach((tag, index) => {
-                const badge = document.createElement('span');
-                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-xs font-bold animate-fade-in';
-                badge.innerHTML = `
-                    <span>${tag}</span>
-                    <button onclick="removeTag(${index})" class="hover:text-rose-500 transition focus:outline-none">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                `;
-                container.appendChild(badge);
-            });
-            updateLiveSEO();
-        }
-
-        function handleTagInput(e) {
-            if (e.key === 'Enter' || e.key === ',') {
-                e.preventDefault();
-                const input = document.getElementById('tag-input');
-                const val = input.value.replace(/,/g, '').trim();
-                if (val && !currentTags.includes(val)) {
-                    currentTags.push(val);
-                    input.value = '';
-                    renderTags();
-                }
-            }
-        }
-
-        function removeTag(index) {
-            currentTags.splice(index, 1);
-            renderTags();
-        }
-
-        function clearTags() {
-            currentTags = [];
-            renderTags();
-            showToast('تم مسح جميع الكلمات المفتاحية', 'info');
-        }
-
-        // تحديث المعاينة الواقعية ليوتيوب + حساب مؤشر السيو لحظياً
-        function updateLiveSEO() {
-            const title = document.getElementById('video-title').value;
-            const desc = document.getElementById('video-desc').value;
-            const tagsTotalChars = currentTags.join(',').length;
-
-            // تحديث عدادات الأحرف
-            const titleCountEl = document.getElementById('title-char-count');
-            titleCountEl.textContent = `${title.length} / 100`;
-            titleCountEl.className = `text-xs font-bold px-2.5 py-1 rounded-lg ${title.length > 70 ? 'bg-amber-500/10 text-amber-500' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`;
-
-            document.getElementById('desc-char-count').textContent = `${desc.length} / 5000`;
-            
-            const tagsCountEl = document.getElementById('tags-char-count');
-            tagsCountEl.textContent = `${tagsTotalChars} / 500 حرف`;
-            tagsCountEl.className = `text-xs font-bold px-2.5 py-1 rounded-lg ${tagsTotalChars > 500 ? 'bg-rose-500/10 text-rose-500' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`;
-
-            // تحديث معاينة يوتيوب الحية
-            document.getElementById('yt-preview-title').textContent = title.trim() || 'عنوان الفيديو الخاص بك سيظهر هنا تماماً كما يراه المشاهدون على يوتيوب...';
-            document.getElementById('yt-thumb-text').textContent = title.trim() || 'عنوان الفيديو سيظهر هنا بشكل جذاب';
-            document.getElementById('yt-preview-desc').textContent = desc.trim() || 'مقتطف من وصف الفيديو يظهر في نتائج بحث يوتيوب لزيادة نسبة النقر...';
-
-            // حساب نقاط السيو (من 100) بدقة تحاكي vidIQ
-            let score = 0;
-
-            // 1. طول العنوان المثالي (20 نقطة)
-            const titleLenOk = title.trim().length >= 35 && title.trim().length <= 70;
-            updateCheckItem('check-title-len', titleLenOk, titleLenOk ? 20 : (title.trim().length > 10 ? 10 : 0), 20);
-            score += titleLenOk ? 20 : (title.trim().length > 10 ? 10 : 0);
-
-            // 2. وجود أرقام أو كلمات محفزة للنقر (15 نقطة)
-            const powerWordsRegex = /(\d+|كيف|أفضل|أسرار|حصري|مجاناً|2025|2026|لماذا|خطوات|طريقة|دليل|احذر|سر)/;
-            const hasPowerWord = powerWordsRegex.test(title);
-            updateCheckItem('check-title-power', hasPowerWord, hasPowerWord ? 15 : 0, 15);
-            score += hasPowerWord ? 15 : 0;
-
-            // 3. طول الوصف (20 نقطة)
-            const descLenOk = desc.trim().length >= 200;
-            const descPartial = desc.trim().length >= 60 && desc.trim().length < 200;
-            updateCheckItem('check-desc-len', descLenOk, descLenOk ? 20 : (descPartial ? 10 : 0), 20);
-            score += descLenOk ? 20 : (descPartial ? 10 : 0);
-
-            // 4. عدد الكلمات المفتاحية (25 نقطة)
-            const tagsOk = currentTags.length >= 8;
-            const tagsPartial = currentTags.length >= 3 && currentTags.length < 8;
-            updateCheckItem('check-tags-count', tagsOk, tagsOk ? 25 : (tagsPartial ? 12 : 0), 25);
-            score += tagsOk ? 25 : (tagsPartial ? 12 : 0);
-
-            // 5. تطابق الكلمات المفتاحية في العنوان والوصف (20 نقطة)
-            let matchCount = 0;
-            const lowerTitle = title.toLowerCase();
-            const lowerDesc = desc.toLowerCase();
-            currentTags.forEach(tag => {
-                const t = tag.toLowerCase();
-                if (lowerTitle.includes(t) || lowerDesc.includes(t)) matchCount++;
-            });
-            const matchOk = matchCount >= 3;
-            const matchPartial = matchCount >= 1 && matchCount < 3;
-            updateCheckItem('check-keyword-match', matchOk, matchOk ? 20 : (matchPartial ? 10 : 0), 20);
-            score += matchOk ? 20 : (matchPartial ? 10 : 0);
-
-            // تحديث الدائرة البيانية والألوان
-            document.getElementById('seo-score-num').textContent = score;
-            const ring = document.getElementById('seo-ring');
-            const circumference = 213.6;
-            const offset = circumference - (score / 100) * circumference;
-            ring.style.strokeDashoffset = offset;
-
-            if (score >= 80) {
-                ring.className = 'score-circle text-emerald-500';
-            } else if (score >= 50) {
-                ring.className = 'score-circle text-amber-500';
-            } else {
-                ring.className = 'score-circle text-rose-500';
-            }
-        }
-
-        function updateCheckItem(id, isComplete, earned, max) {
-            const el = document.getElementById(id);
-            const icon = el.querySelector('.status-icon');
-            const val = el.querySelector('.score-val');
-            val.textContent = `${earned}/${max}`;
-
-            if (isComplete) {
-                icon.className = 'fa-solid fa-circle-check text-emerald-500 status-icon';
-                val.className = 'font-bold text-emerald-500 score-val';
-            } else if (earned > 0) {
-                icon.className = 'fa-solid fa-circle-half-stroke text-amber-500 status-icon';
-                val.className = 'font-bold text-amber-500 score-val';
-            } else {
-                icon.className = 'fa-solid fa-circle-xmark text-rose-500 status-icon';
-                val.className = 'font-bold text-slate-400 score-val';
-            }
-        }
-
-        // تبديل شكل معاينة يوتيوب (الصفحة الرئيسية vs نتائج البحث)
-        function setPreviewMode(mode) {
-            previewMode = mode;
-            const homeBtn = document.getElementById('prev-home-btn');
-            const searchBtn = document.getElementById('prev-search-btn');
-            const inner = document.getElementById('yt-preview-inner');
-            const thumb = document.getElementById('yt-thumb-box');
-            const desc = document.getElementById('yt-preview-desc');
-
-            if (mode === 'home') {
-                homeBtn.className = 'px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white transition';
-                searchBtn.className = 'px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 transition';
-                inner.className = 'flex flex-col gap-3';
-                thumb.className = 'relative aspect-video w-full rounded-xl overflow-hidden bg-gradient-to-tr from-slate-900 via-blue-950 to-purple-950 flex items-center justify-center group';
-                desc.classList.add('hidden');
-            } else {
-                searchBtn.className = 'px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white transition';
-                homeBtn.className = 'px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 transition';
-                inner.className = 'flex flex-col sm:flex-row gap-3';
-                thumb.className = 'relative aspect-video w-full sm:w-44 flex-shrink-0 rounded-xl overflow-hidden bg-gradient-to-tr from-slate-900 via-blue-950 to-purple-950 flex items-center justify-center group';
-                desc.classList.remove('hidden');
-            }
-        }
-
-        // تحميل مثال عملي جاهز بضغطة زر
-        function loadDemoVideo() {
-            document.getElementById('ai-topic-input').value = 'كيف تبدأ قناة يوتيوب ناجحة بالذكاء الاصطناعي في 2026';
-            document.getElementById('video-title').value = 'كيف تبدأ قناة يوتيوب ناجحة بالذكاء الاصطناعي في 2026 (دليل كامل للمبتدئين)';
-            document.getElementById('video-desc').value = `هل تريد بدء قناة يوتيوب ناجحة وتحقيق الربح دون الحاجة للظهور بنفسك؟ في هذا الفيديو نشرح لك خطوة بخطوة كيفية إنشاء قناة يوتيوب احترافية باستخدام أدوات الذكاء الاصطناعي المجانية في 2026.\n\n📌 محاور الفيديو (الفصول الزمنية):\n00:00 مقدمة وأهمية الذكاء الاصطناعي لليوتيوب\n02:15 اختيار أفضل مجال مربح (Niche)\n05:30 كتابة السكربت وتوليد الصوت الاحترافي\n09:10 تحسين السيو وتصدر نتائج البحث\n\n#الربح_من_اليوتيوب #الذكاء_الاصطناعي #تطوير_قنوات_اليوتيوب`;
-            currentTags = [
-                'الربح من اليوتيوب',
-                'انشاء قناة يوتيوب',
-                'الذكاء الاصطناعي',
-                'تطوير قنوات اليوتيوب',
-                'زيادة مشاهدات اليوتيوب',
-                'سيو اليوتيوب 2026',
-                'قناة يوتيوب بدون الظهور',
-                'vidiq شرح',
-                'تصدر نتائج البحث في يوتيوب'
-            ];
-            renderTags();
-            showToast('تم تحميل مثال عملي متصدر لنتائج البحث!', 'info');
-        }
-
+// ... existing code ... -->
         // -------------------------------------------------------------------
         // 6. التكامل الحقيقي مع Gemini AI (مع إعادة المحاولة التلقائية)
         // -------------------------------------------------------------------
         async function callGeminiJSON(prompt, schema) {
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            const activeKey = (apiKey && apiKey.startsWith("AIza")) ? apiKey : "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${activeKey}`;
             const payload = {
                 contents: [{ parts: [{ text: prompt }] }],
                 generationConfig: {
@@ -1033,10 +750,14 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
                     });
-                    if (!response.ok) throw new Error('API Error');
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        const errMsg = errData?.error?.message || `خطأ من الخادم (${response.status})`;
+                        throw new Error(errMsg);
+                    }
                     const data = await response.json();
                     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-                    if (!text) throw new Error('Empty response');
+                    if (!text) throw new Error('لم يتم استلام نص من الذكاء الاصطناعي');
                     return JSON.parse(text);
                 } catch (err) {
                     if (attempt === delays.length) throw err;
@@ -1046,69 +767,10 @@
         }
 
         // حالة التحميل للأزرار
-        function setButtonLoading(btnId, isLoading, originalHTML) {
-            const btn = document.getElementById(btnId);
-            if (!btn) return;
-            if (isLoading) {
-                btn.disabled = true;
-                btn.classList.add('opacity-75', 'cursor-not-allowed');
-                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> <span>جاري التحليل بالذكاء الاصطناعي...</span>`;
-            } else {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btn.innerHTML = originalHTML;
-            }
-        }
-
-        // 6.1 توليد تحسين كامل (عنوان + وصف + كلمات مفتاحية)
-        async function generateFullOptimization() {
-            const topic = document.getElementById('ai-topic-input').value.trim() || document.getElementById('video-title').value.trim();
-            const niche = document.getElementById('channel-niche').value;
-
-            if (!topic) {
-                showToast('من فضلك اكتب فكرة الفيديو أولاً في المربع العلوي!', 'error');
-                document.getElementById('ai-topic-input').focus();
-                return;
-            }
-
-            const btnId = 'btn-generate-all';
-            const origHTML = document.getElementById(btnId).innerHTML;
-            setButtonLoading(btnId, true);
-
-            const prompt = `أنت خبير سيو يوتيوب (YouTube SEO Expert) محترف مثل أداة vidIQ.
-            مجال القناة: "${niche}".
-            موضوع الفيديو: "${topic}".
-            المطلوب باللغة العربية الفصحى الجذابة والمفهومة للجمهور العربي:
-            1. اقتراح 4 عناوين احترافية عالية النقر (CTR) بطول مثالي (بين 45 و 65 حرفاً) تحتوي على أرقام أو كلمات محفزة.
-            2. كتابة وصف فيديو احترافي طويل ومتوافق مع سيو يوتيوب يتضمن: مقدمة مشوقة في أول سطرين، نقاط توضيحية، فصول زمنية مقترحة (Timestamps)، ودعوة للاشتراك، و3 هاشتاجات في النهاية.
-            3. توليد 12 كلمة مفتاحية (Tags) قوية ومتنوعة (قصيرة وطويلة الذيل) لتصدر نتائج البحث.`;
-
-            const schema = {
-                type: "OBJECT",
-                properties: {
-                    titles: { type: "ARRAY", items: { type: "STRING" } },
-                    description: { type: "STRING" },
-                    tags: { type: "ARRAY", items: { type: "STRING" } }
-                },
-                required: ["titles", "description", "tags"]
-            };
-
-            try {
-                const res = await callGeminiJSON(prompt, schema);
-                if (res.titles && res.titles.length > 0) {
-                    document.getElementById('video-title').value = res.titles[0];
-                    renderSuggestedTitles(res.titles);
-                }
-                if (res.description) {
-                    document.getElementById('video-desc').value = res.description;
-                }
-                if (res.tags && res.tags.length > 0) {
-                    currentTags = res.tags.slice(0, 15);
-                    renderTags();
-                }
+// ... existing code ... -->
                 showToast('تم تحسين الفيديو بالكامل ورفع مؤشر السيو بنجاح! 🚀', 'success');
             } catch (error) {
-                showToast('حدث خطأ أثناء الاتصال بالذكاء الاصطناعي، حاول مرة أخرى.', 'error');
+                showToast(`خطأ AI: ${error.message}`, 'error');
             } finally {
                 setButtonLoading(btnId, false, origHTML);
             }
